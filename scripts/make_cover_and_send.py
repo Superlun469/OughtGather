@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """生成每日新闻封面（1072x1448，适配 Kindle 2026 入门款 6 英寸 300ppi）并发送到 Kindle。
 环境变量：SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD KINDLE_EMAIL CONFIG_JSON
-可选：COVER_TITLE（默认 每日晨报）"""
+可选：COVER_TITLE（默认 每日晨报）、COVER_SOURCE（只从这个标题的源取图，如 中国新闻网）"""
 import glob, io, json, os, re, smtplib, ssl, zipfile
 from datetime import date
 from email.message import EmailMessage
@@ -126,16 +126,20 @@ def download(url):
 
 def pick_article(cfg):
     import feedparser
+    only = os.environ.get("COVER_SOURCE", "").strip()
     for s in cfg.get("body", []):
         if s.get("type") != "rss":
             continue
         name, url = s.get("title") or "网络", s.get("src")
+        if only and only not in name:
+            log("跳过源(非 COVER_SOURCE):", name)
+            continue
         try:
             feed = feedparser.parse(url)
         except Exception as ex:
             log("feed 失败", url, ex)
             continue
-        for e in (feed.entries or [])[:5]:
+        for e in (feed.entries or [])[:8]:
             title = re.sub(r"\s+", " ", e.get("title", "")).strip()
             cand = img_from_entry(e) or (img_from_page(e.get("link", "")) if e.get("link") else None)
             if not cand:
@@ -219,12 +223,13 @@ def patch_epub(epub_path, cover_img):
             continue
         mm = re.search(r'<img[^>]+src=["\']([^"\']*%s)["\']' % re.escape(fn), txt)
         src = mm.group(1) if mm else os.path.relpath(cover_path, os.path.dirname(n)).replace("\\", "/")
-        files[n] = ('<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-                    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
-                    '<head><meta charset="utf-8"/><title>Cover</title><style type="text/css">'
-                    'html,body{margin:0;padding:0;height:100%;}img{display:block;width:100%;height:auto;'
-                    'margin:0;padding:0;}</style></head><body><div style="margin:0;padding:0;">'
-                    '<img src="%s" alt="cover"/></div></body></html>' % src).encode("utf-8")
+        tpl = ('<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
+               '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
+               '<head><meta charset="utf-8"/><title>Cover</title><style type="text/css">'
+               'html,body{margin:0;padding:0;height:100%;}img{display:block;width:100%;height:auto;'
+               'margin:0;padding:0;}</style></head><body><div style="margin:0;padding:0;">'
+               '<img src="@SRC@" alt="cover"/></div></body></html>')
+        files[n] = tpl.replace("@SRC@", src).encode("utf-8")
         log("封面页已重写:", n)
 
     tmp = epub_path + ".tmp"
