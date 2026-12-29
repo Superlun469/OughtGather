@@ -176,7 +176,7 @@ jobs:
           # 封面抬头，想改回「每日新闻」就把下面这行改掉
           COVER_TITLE: 每日晨报
         run: |
-          python -m pip install --quiet pillow
+          python -m pip install --quiet pillow requests feedparser
           python scripts/make_cover_and_send.py
 
       - name: Upload EPUB artifact
