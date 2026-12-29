@@ -3,7 +3,7 @@
 """生成每日新闻封面（1072x1448，适配 Kindle 2026 入门款 6 英寸 300ppi）并发送到 Kindle。
 环境变量：SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD KINDLE_EMAIL CONFIG_JSON
 可选：COVER_TITLE（默认 每日晨报）"""
-import glob, io, json, os, re, smtplib, ssl, sys, zipfile
+import glob, io, json, os, re, smtplib, ssl, zipfile
 from datetime import date
 from email.message import EmailMessage
 from pathlib import Path
@@ -263,7 +263,8 @@ def main():
     today = date.today()
     epubs = sorted(glob.glob("output/*.epub"), key=os.path.getmtime)
     if not epubs:
-        log("ERROR: output/ 下没有 EPUB"); sys.exit(1)
+        log("没有新生成的 EPUB（今天可能没有新文章），跳过本次发送")
+        return
     epub = epubs[-1]
     log("目标 EPUB:", epub)
     try:
