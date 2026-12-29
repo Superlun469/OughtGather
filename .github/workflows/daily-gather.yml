@@ -78,6 +78,11 @@ jobs:
       - name: Install dependencies
         run: uv pip install --system -r requirements.txt
 
+      - name: Install CJK fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk
+
       - name: Cache Playwright browsers
         # Playwright 安装与缓存说明见 docs/PLAYWRIGHT.md。
         id: playwright-cache
@@ -127,17 +132,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-dedup-
 
+      # 注意：这里已移除 SMTP_* 5 个变量。
+      # 主程序在发信时拿不到 SMTP 配置会报一行「发送邮件失败」并继续执行（正常现象，不是错误），
+      # 真正的发信由下面的 Make cover and send to Kindle 步骤统一完成。
       - name: Run Ought Gather
         env:
           # 时区设置
           TZ: Asia/Shanghai
-
-          # SMTP 配置（必需）
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          KINDLE_EMAIL: ${{ secrets.KINDLE_EMAIL }}
 
           # WebDAV 配置
           WEBDAV_ENABLED: ${{ secrets.WEBDAV_ENABLED }}
@@ -162,13 +163,31 @@ jobs:
         run: |
           python -u src/main.py
 
+      # 新增：生成 1072x1448 定制封面（抬头 + 新闻配图 + 标题 + 来源 + 日期）并发送到 Kindle
+      - name: Make cover and send to Kindle
+        env:
+          TZ: Asia/Shanghai
+          CONFIG_JSON: ${{ secrets.CONFIG_JSON }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          KINDLE_EMAIL: ${{ secrets.KINDLE_EMAIL }}
+          # 封面抬头，想改回「每日新闻」就把下面这行改掉
+          COVER_TITLE: 每日晨报
+        run: |
+          python -m pip install --quiet pillow
+          python scripts/make_cover_and_send.py
+
       - name: Upload EPUB artifact
         # 仅在手动触发时上传 EPUB，自动触发（外部触发器或 cron 定时）不上传
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v6
         with:
           name: epub-files
-          path: output/*.epub
+          path: |
+            output/*.epub
+            output/cover_preview.jpg
           retention-days: 7
 
       - name: Upload dedup records
