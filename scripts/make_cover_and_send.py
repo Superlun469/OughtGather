@@ -179,7 +179,7 @@ def compose(title, headline, source, d, im):
         y_src = 1196
     center_text(dr, "图片来源 " + source, y_src, cjk_font(30), GREY)
     dr.line([(60, 1304), (W - 60, 1304)], fill=INK, width=3)
-    center_text(dr, "%d年%d月%d日" % (d.year, d.month, d.day), 1348, cjk_font(36))
+    center_text(dr, "%d年%d月%d日" % (d.year, d.month, d.day), 1348, cjk_font(38, True))
     return cover
 
 
