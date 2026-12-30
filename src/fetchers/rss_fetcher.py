@@ -3,6 +3,8 @@ RSS 抓取器模块
 解析 RSS/Atom 内容源
 """
 
+import os
+import re
 from typing import List, Optional, Any
 import feedparser
 
@@ -28,6 +30,17 @@ class RSSFetcher(BaseFetcher):
             "type": "number",
             "label": "限制条目数 (limit)",
             "placeholder": "留空使用全局限制"
+        },
+        "metadata.translate_body": {
+            "type": "select",
+            "label": "AI 翻译正文",
+            "options": ["", "N", "Y"],
+            "hint": "将正文翻译为简体中文，保留标题、车手名、车队名等英文专有名词"
+        },
+        "metadata.translate_model": {
+            "type": "text",
+            "label": "翻译模型",
+            "placeholder": "例如 deepseek-chat；留空使用 OPENROUTER_MODEL 或 deepseek-chat"
         }
     }
     MAX_ENTRIES = 50  # 每个 RSS 源最多抓取的条目数，可通过 metadata.limit 覆盖
@@ -231,6 +244,10 @@ class RSSFetcher(BaseFetcher):
             self.logger.warning(f"No content for entry: {title}")
             return None
 
+        # 可选：只翻译正文，标题保持原文；翻译失败时保留原文（返回原始 content）
+        if str(metadata.get("translate_body", "")).upper() in ("Y", "YES", "TRUE", "1"):
+            content = self._translate_body(content, title)
+
         return Article(
             title=title,
             content=content,
@@ -242,6 +259,90 @@ class RSSFetcher(BaseFetcher):
                 "categories": entry.get("tags", []),
             }
         )
+
+    def _translate_body(self, content: str, title: str) -> str:
+        """用现有 AI（OpenRouter 兼容接口）把正文翻译成简体中文。
+
+        仅翻译正文 HTML，不修改标题。保留 HTML 结构，并要求模型保留
+        车手、车队、赛道、赛事等英文专有名词。任何失败都回退到原文。
+        """
+        if not content or not str(content).strip():
+            return content
+
+        api_key = os.environ.get("OPENROUTER_API_KEY")
+        if not api_key:
+            self.logger.warning("[translate] 未配置 OPENROUTER_API_KEY，跳过正文翻译，保留原文")
+            return content
+
+        metadata = self.source.metadata or {}
+        endpoint = os.environ.get("OPENROUTER_API_ENDPOINT") or "https://openrouter.ai/api/v1/chat/completions"
+        model = (
+            metadata.get("translate_model")
+            or metadata.get("model")
+            or os.environ.get("OPENROUTER_MODEL")
+            or "deepseek-chat"
+        )
+        system_prompt = (
+            "You are a professional English-to-Simplified-Chinese translator. "
+            "Translate ONLY the body text of the provided article HTML into natural Simplified Chinese. "
+            "Keep all HTML tags, attributes, URLs, image tags, lists, tables and formatting unchanged. "
+            "Do NOT translate or alter the article title, driver names, team names, circuit names, "
+            "Grand Prix names, acronyms such as F1/FIA/DRS, numbers, or other proper nouns; keep those in English. "
+            "Do not add explanations, notes, or code fences. Output only the translated HTML."
+        )
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": content},
+            ],
+            "temperature": 0.2,
+            "max_tokens": 4096,
+        }
+        try:
+            response = self._make_request(
+                endpoint,
+                method="POST",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+                timeout=90,
+                raise_for_status=False,
+            )
+            if response.status_code >= 400:
+                self.logger.warning(
+                    f"[translate] AI 翻译失败 HTTP {response.status_code}，保留英文原文: {title}"
+                )
+                return content
+            data = response.json()
+            choices = data.get("choices") or []
+            if not choices:
+                self.logger.warning(f"[translate] AI 翻译返回空 choices，保留英文原文: {title}")
+                return content
+            choice = choices[0] or {}
+            if choice.get("finish_reason") == "length":
+                self.logger.warning(f"[translate] AI 翻译输出被截断，保留英文原文: {title}")
+                return content
+            translated = (choice.get("message") or {}).get("content")
+            if isinstance(translated, list):
+                translated = "".join(
+                    part.get("text", "") for part in translated if isinstance(part, dict)
+                )
+            if not isinstance(translated, str) or not translated.strip():
+                self.logger.warning(f"[translate] AI 翻译结果为空，保留英文原文: {title}")
+                return content
+            translated = translated.strip()
+            translated = re.sub(r"^```[a-zA-Z]*\s*\n?", "", translated)
+            translated = re.sub(r"\n?```\s*$", "", translated).strip()
+            if not translated:
+                return content
+            self.logger.info(f"[translate] 正文已翻译为中文: {title}")
+            return translated
+        except Exception as e:
+            self.logger.warning(f"[translate] AI 翻译异常，保留英文原文: {title}: {e}")
+            return content
 
     def _get_summary(self, entry: dict) -> str:
         """
