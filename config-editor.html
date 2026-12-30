@@ -965,6 +965,21 @@
         "type": "number",
         "label": "限制条目数 (limit)",
         "placeholder": "留空使用全局限制"
+      },
+      "metadata.translate_body": {
+        "type": "select",
+        "label": "AI 翻译正文",
+        "options": [
+          "",
+          "N",
+          "Y"
+        ],
+        "hint": "将正文翻译为简体中文，保留标题、车手名、车队名等英文专有名词"
+      },
+      "metadata.translate_model": {
+        "type": "text",
+        "label": "翻译模型",
+        "placeholder": "例如 deepseek-chat；留空使用 OPENROUTER_MODEL 或 deepseek-chat"
       }
     },
     "required_secrets": {}
@@ -1115,6 +1130,22 @@
       "QWEATHER_KEY": "和风天气 API 密钥，用于获取天气数据。",
       "QWEATHER_HOST": "和风天气 API 主机地址。"
     }
+  },
+  "weather_open": {
+    "src_placeholder": "地点名称，例如：河南省南阳市内乡县",
+    "schema": {
+      "metadata.latitude": {
+        "type": "number",
+        "label": "纬度 (latitude)",
+        "placeholder": "例如 33.04902"
+      },
+      "metadata.longitude": {
+        "type": "number",
+        "label": "经度 (longitude)",
+        "placeholder": "例如 111.84282"
+      }
+    },
+    "required_secrets": {}
   },
   "web": {
     "src_placeholder": "网页 URL",
