@@ -1,4 +1,4 @@
-"""
+replace_ok[base._fetch_full_text] """
 基础抓取器模块
 定义统一的抓取接口和基础功能
 """
@@ -667,12 +667,17 @@ class BaseFetcher(ABC):
         html = re.sub(r'(?is)\s*</body>\s*</html>\s*$', '', html, count=1)
         return html
 
-    def _fetch_full_text(self, url: str) -> tuple:
+    def _fetch_full_text(
+        self,
+        url: str,
+        headers: Optional[Dict[str, str]] = None,
+    ) -> tuple:
         """
         抓取完整正文
 
         Args:
             url: 文章 URL
+            headers: 可选的请求头，会覆盖基类默认请求头（如自定义 User-Agent）
 
         Returns:
             tuple: (正文 HTML, 原始页面 HTML)。trafilatura 失败时正文为空字符串。
@@ -681,7 +686,14 @@ class BaseFetcher(ABC):
             return "", ""
 
         try:
-            response = self._make_request(url, allow_browser_fallback=True)
+            if headers:
+                response = self._make_request(
+                    url,
+                    headers=headers,
+                    allow_browser_fallback=True,
+                )
+            else:
+                response = self._make_request(url, allow_browser_fallback=True)
             raw_html = response.text
 
             # 使用 trafilatura 提取正文
