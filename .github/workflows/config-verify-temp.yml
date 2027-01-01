@@ -1,0 +1,32 @@
+name: Config Verify Temp
+on:
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify Formula1 and Motorsport config
+        env:
+          CONFIG_JSON: ${{ secrets.CONFIG_JSON }}
+        run: |
+          python - <<'PY'
+          import json, os
+          cfg = json.loads(os.environ["CONFIG_JSON"])
+          body = cfg.get("body", [])
+          print("TOTAL_SOURCES=", len(body))
+          for key, label in (("formula1.com", "FORMULA1"), ("motorsport.com", "MOTORSPORT")):
+              matches = [s for s in body if key in str(s.get("src", ""))]
+              print(label + "_MATCHES=", len(matches))
+              for s in matches:
+                  md = s.get("metadata") or {}
+                  print(label + "_TITLE=", s.get("title"))
+                  print(label + "_PRIORITY=", s.get("priority"))
+                  print(label + "_LOAD_IMAGES=", repr(s.get("load_images")))
+                  print(label + "_KEEP_LINK=", repr(s.get("keep_link")))
+                  print(label + "_FULL_TEXT=", repr(md.get("full_text")))
+                  print(label + "_LIMIT=", repr(md.get("limit")))
+                  print(label + "_TRANSLATE_BODY=", repr(md.get("translate_body")))
+                  print(label + "_TRANSLATE_MODEL=", repr(md.get("translate_model")))
+                  print(label + "_HAS_USER_AGENT=", bool(md.get("user_agent")))
+          PY
