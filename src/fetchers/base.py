@@ -1,4 +1,4 @@
-replace_ok[base._fetch_full_text] """
+"""
 基础抓取器模块
 定义统一的抓取接口和基础功能
 """
