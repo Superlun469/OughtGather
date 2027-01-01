@@ -1,11 +1,11 @@
-"""
+replace_ok[rss _parse_feed] replace_ok[rss _parse_entry] replace_ok[rss _request_headers] replace_ok[rss config_schema user_agent] replace_ok[rss typing Dict] """
 RSS 抓取器模块
 解析 RSS/Atom 内容源
 """
 
 import os
 import re
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Dict
 import feedparser
 
 from src.config import ContentSource
@@ -41,6 +41,11 @@ class RSSFetcher(BaseFetcher):
             "type": "text",
             "label": "翻译模型",
             "placeholder": "例如 deepseek-chat；留空使用 OPENROUTER_MODEL 或 deepseek-chat"
+        },
+        "metadata.user_agent": {
+            "type": "text",
+            "label": "自定义 User-Agent",
+            "placeholder": "可选：下载 feed 与正文时使用的 User-Agent"
         }
     }
     MAX_ENTRIES = 50  # 每个 RSS 源最多抓取的条目数，可通过 metadata.limit 覆盖
@@ -48,6 +53,14 @@ class RSSFetcher(BaseFetcher):
     @classmethod
     def get_default_source_title(cls, source: Any, articles: List[Article], source_title: Optional[str] = None) -> str:
         return source_title or source.src
+
+    def _request_headers(self) -> Optional[Dict[str, str]]:
+        """返回该 RSS 源自定义请求头；未配置 user_agent 时返回 None（沿用基类默认值）。"""
+        metadata = self.source.metadata or {}
+        user_agent = metadata.get("user_agent")
+        if isinstance(user_agent, str) and user_agent.strip():
+            return {"User-Agent": user_agent.strip()}
+        return None
 
     def fetch(self) -> FetchResult:
         """
@@ -218,8 +231,12 @@ class RSSFetcher(BaseFetcher):
         metadata = self.source.metadata or {}
         full_text = metadata.get("full_text", "N")
         if full_text == "Y":
-            # 抓取完整正文（使用 trafilatura）
-            content, raw_html = self._fetch_full_text(link)
+            # 抓取完整正文（使用 trafilatura）；配置了 user_agent 的源使用自定义 UA
+            req_headers = self._request_headers()
+            if req_headers:
+                content, raw_html = self._fetch_full_text(link, headers=req_headers)
+            else:
+                content, raw_html = self._fetch_full_text(link)
             if not content:
                 self.logger.warning(
                     f"Full text unavailable for {link}; falling back to RSS summary"
@@ -372,5 +389,9 @@ class RSSFetcher(BaseFetcher):
 
         不直接把 URL 交给 feedparser，确保网络访问统一使用基类客户端。
         """
-        response = self._make_request(self.source.src)
+        req_headers = self._request_headers()
+        if req_headers:
+            response = self._make_request(self.source.src, headers=req_headers)
+        else:
+            response = self._make_request(self.source.src)
         return feedparser.parse(response.content)
